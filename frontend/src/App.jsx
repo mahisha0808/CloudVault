@@ -1,5 +1,6 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+
 import {
   Upload,
   FileText,
@@ -8,7 +9,19 @@ import {
   Cloud,
   CheckCircle,
   Clock,
-  AlertCircle
+  AlertCircle,
+  HardDrive,
+  Database,
+  Globe,
+  Search,
+  LayoutDashboard,
+  FolderOpen,
+  ShieldCheck,
+  ArrowUpRight,
+  Activity,
+  Zap,
+  X,
+  Menu
 } from "lucide-react";
 
 import "./App.css";
@@ -21,8 +34,13 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
+  const [search, setSearch] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
 
-  // Fetch files from S3 through Node.js
+  const fileInputRef = useRef(null);
+
+  // FETCH FILES
   const fetchFiles = async () => {
     try {
       setLoading(true);
@@ -36,7 +54,6 @@ function App() {
       const data = await response.json();
 
       setFiles(data);
-
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -44,12 +61,19 @@ function App() {
     }
   };
 
-  // Load files when application starts
   useEffect(() => {
     fetchFiles();
   }, []);
 
-  // Upload selected file
+  // SELECT FILE
+  const selectFile = (file) => {
+    if (file) {
+      setSelectedFile(file);
+      setMessage("");
+    }
+  };
+
+  // UPLOAD FILE
   const handleUpload = async () => {
     if (!selectedFile) {
       setMessage("Please select a file first");
@@ -75,14 +99,16 @@ function App() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message);
+        throw new Error(result.message || "Upload failed");
       }
 
       setMessage("File uploaded successfully!");
 
       setSelectedFile(null);
 
-      document.getElementById("fileInput").value = "";
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
 
       await fetchFiles();
 
@@ -93,7 +119,7 @@ function App() {
     }
   };
 
-  // Open file using a temporary URL
+  // VIEW FILE
   const handleView = async (key) => {
     try {
       const response = await fetch(
@@ -103,22 +129,60 @@ function App() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message);
+        throw new Error(result.message || "Unable to open file");
       }
 
-      window.open(result.url, "_blank", "noopener,noreferrer");
+      window.open(
+        result.url,
+        "_blank",
+        "noopener,noreferrer"
+      );
 
     } catch (error) {
       setMessage(error.message);
     }
   };
 
-  // Display replication status
+  // FILE SIZE FORMAT
+  const formatSize = (bytes) => {
+    if (bytes < 1024) return `${bytes} B`;
+
+    if (bytes < 1024 * 1024) {
+      return `${(bytes / 1024).toFixed(2)} KB`;
+    }
+
+    if (bytes < 1024 * 1024 * 1024) {
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  };
+
+  // STORAGE CALCULATION
+  const totalStorage = files.reduce(
+    (total, file) => total + Number(file.size || 0),
+    0
+  );
+
+  const completedFiles = files.filter(
+    file => file.replicationStatus === "COMPLETED"
+  ).length;
+
+  const pendingFiles = files.filter(
+    file => file.replicationStatus === "PENDING"
+  ).length;
+
+  const failedFiles = files.filter(
+    file => file.replicationStatus === "FAILED"
+  ).length;
+
+  // REPLICATION STATUS
   const getStatus = (status) => {
     if (status === "COMPLETED") {
       return (
         <span className="status completed">
-          <CheckCircle size={15} /> Replicated
+          <CheckCircle size={15} />
+          Replicated
         </span>
       );
     }
@@ -126,7 +190,8 @@ function App() {
     if (status === "PENDING") {
       return (
         <span className="status pending">
-          <Clock size={15} /> Pending
+          <Clock size={15} />
+          Pending
         </span>
       );
     }
@@ -134,181 +199,553 @@ function App() {
     if (status === "FAILED") {
       return (
         <span className="status failed">
-          <AlertCircle size={15} /> Failed
+          <AlertCircle size={15} />
+          Failed
         </span>
       );
     }
 
     return (
       <span className="status unknown">
-        <Clock size={15} /> Checking
+        <Clock size={15} />
+        Checking
       </span>
     );
   };
 
-  const formatSize = (bytes) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) {
-      return `${(bytes / 1024).toFixed(2)} KB`;
-    }
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  // SEARCH
+  const filteredFiles = files.filter(file =>
+    file.key.toLowerCase().includes(search.toLowerCase())
+  );
+
+  // DRAG AND DROP
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setDragging(false);
+
+    const file = event.dataTransfer.files[0];
+
+    selectFile(file);
   };
 
   return (
     <div className="app">
 
-      <header className="header">
-        <div className="brand">
-          <Cloud size={30} />
+      {/* SIDEBAR */}
+
+      <aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`}>
+
+        <div className="sidebar-brand">
+          <div className="logo-icon">
+            <Cloud size={25} />
+          </div>
+
           <div>
             <h2>CloudVault</h2>
-            <p>S3 Cross Region Replication</p>
+            <span>STORAGE SYSTEM</span>
           </div>
+
+          <button
+            className="mobile-close"
+            onClick={() => setMobileMenu(false)}
+          >
+            <X size={19} />
+          </button>
         </div>
 
-        <div className="region">
-          <span>Source: Mumbai</span>
-          <span>Destination: US East</span>
+        <div className="nav-label">WORKSPACE</div>
+
+        <nav className="navigation">
+
+          <a href="#dashboard" className="nav-item active">
+            <LayoutDashboard size={19} />
+            Dashboard
+          </a>
+
+          <a href="#files" className="nav-item">
+            <FolderOpen size={19} />
+            My Files
+          </a>
+
+          <a href="#upload" className="nav-item">
+            <Upload size={19} />
+            Upload Files
+          </a>
+
+        </nav>
+
+        <div className="nav-label infrastructure-label">
+          INFRASTRUCTURE
         </div>
-      </header>
 
-      <main className="container">
+        <div className="infrastructure-card">
 
-        <section className="welcome">
+          <div className="infra-icon">
+            <Database size={19} />
+          </div>
+
           <div>
-            <h1>My File Storage</h1>
-            <p>
-              Upload files and watch AWS automatically
-              replicate them across regions.
-            </p>
+            <strong>AWS S3</strong>
+            <p>Cross Region Replication</p>
           </div>
 
-          <button
-            className="refresh"
-            onClick={fetchFiles}
-            disabled={loading}
-          >
-            <RefreshCw size={17} />
-            Refresh
-          </button>
-        </section>
+          <span className="online-dot"></span>
 
-        <section className="upload-card">
+        </div>
 
-          <Upload size={35} />
+        <div className="sidebar-bottom">
 
-          <h2>Upload your file</h2>
+          <ShieldCheck size={19} />
 
-          <p>
-            Select a file to store it in Amazon S3 Mumbai.
-          </p>
-
-          <input
-            id="fileInput"
-            type="file"
-            onChange={(e) =>
-              setSelectedFile(e.target.files[0] || null)
-            }
-          />
-
-          {selectedFile && (
-            <p className="selected">
-              Selected: {selectedFile.name}
-            </p>
-          )}
-
-          <button
-            className="upload-button"
-            onClick={handleUpload}
-            disabled={uploading || !selectedFile}
-          >
-            <Upload size={18} />
-            {uploading ? "Uploading..." : "Upload File"}
-          </button>
-
-        </section>
-
-        {message && (
-          <div className="message">
-            {message}
+          <div>
+            <strong>Secure Storage</strong>
+            <p>Powered by Amazon S3</p>
           </div>
-        )}
 
-        <section className="files-section">
+        </div>
 
-          <div className="section-heading">
+      </aside>
+
+      {/* MAIN AREA */}
+
+      <main className="main-content" id="dashboard">
+
+        {/* TOP HEADER */}
+
+        <header className="topbar">
+
+          <button
+            className="mobile-menu"
+            onClick={() => setMobileMenu(true)}
+          >
+            <Menu size={22} />
+          </button>
+
+          <div className="breadcrumb">
+            Workspace <span>/</span> Dashboard
+          </div>
+
+          <div className="topbar-right">
+
+            <div className="live-indicator">
+              <span className="online-dot"></span>
+              Cloud Connected
+            </div>
+
+            <div className="profile">
+              <Cloud size={20} />
+            </div>
+
+          </div>
+
+        </header>
+
+        <div className="dashboard-container">
+
+          {/* WELCOME */}
+
+          <section className="welcome">
+
             <div>
-              <h2>Stored Files</h2>
-              <p>{files.length} files in Mumbai</p>
+              <div className="welcome-tag">
+                <Zap size={14} />
+                YOUR CLOUD WORKSPACE
+              </div>
+
+              <h1>
+                Manage your <span>Cloud Storage.</span>
+              </h1>
+
+              <p>
+                Upload, manage and securely replicate your files
+                across AWS geographical regions.
+              </p>
             </div>
-          </div>
 
-          {loading ? (
-            <p>Loading files...</p>
-          ) : files.length === 0 ? (
-            <div className="empty">
-              <FileText size={40} />
-              <p>No files uploaded yet.</p>
+            <button
+              className="refresh"
+              onClick={fetchFiles}
+              disabled={loading}
+            >
+              <RefreshCw
+                size={17}
+                className={loading ? "spin" : ""}
+              />
+              {loading ? "Refreshing..." : "Refresh"}
+            </button>
+
+          </section>
+
+          {/* REGION BANNER */}
+
+          <section className="region-banner">
+
+            <div className="region-info">
+
+              <div className="region-icon">
+                <Database size={21} />
+              </div>
+
+              <div>
+                <span>SOURCE REGION</span>
+                <h3>Asia Pacific (Mumbai)</h3>
+                <p>Primary S3 Bucket</p>
+              </div>
+
             </div>
-          ) : (
 
-            <div className="table-wrapper">
+            <div className="region-connection">
+              <div className="connection-line"></div>
+              <ArrowUpRight size={20} />
+              <span>Automatic Replication</span>
+            </div>
 
-              <table>
-                <thead>
-                  <tr>
-                    <th>File</th>
-                    <th>Size</th>
-                    <th>Replication</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
+            <div className="region-info">
 
-                <tbody>
-                  {files.map((file) => (
-                    <tr key={file.key}>
+              <div className="region-icon destination-icon">
+                <Globe size={21} />
+              </div>
 
-                      <td>
-                        <div className="file-name">
-                          <FileText size={20} />
-                          <span>{file.key}</span>
-                        </div>
-                      </td>
+              <div>
+                <span>DESTINATION REGION</span>
+                <h3>US East (N. Virginia)</h3>
+                <p>Replica S3 Bucket</p>
+              </div>
 
-                      <td>
-                        {formatSize(file.size)}
-                      </td>
+            </div>
 
-                      <td>
-                        {getStatus(file.replicationStatus)}
-                      </td>
+          </section>
 
-                      <td>
-                        <button
-                          className="view-button"
-                          onClick={() => handleView(file.key)}
-                        >
-                          <Eye size={16} />
-                          View
-                        </button>
-                      </td>
+          {/* STATISTICS */}
 
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <section className="stats-grid">
 
+            <div className="stat-card">
+
+              <div className="stat-top">
+                <div className="stat-icon purple">
+                  <FileText size={21} />
+                </div>
+                <span>Total Files</span>
+              </div>
+
+              <h2>{files.length}</h2>
+
+              <p>Files stored in source bucket</p>
+
+            </div>
+
+            <div className="stat-card">
+
+              <div className="stat-top">
+                <div className="stat-icon cyan">
+                  <HardDrive size={21} />
+                </div>
+                <span>Total Storage</span>
+              </div>
+
+              <h2>{formatSize(totalStorage)}</h2>
+
+              <p>Total uploaded file size</p>
+
+            </div>
+
+            <div className="stat-card">
+
+              <div className="stat-top">
+                <div className="stat-icon green">
+                  <CheckCircle size={21} />
+                </div>
+                <span>Replicated</span>
+              </div>
+
+              <h2>{completedFiles}</h2>
+
+              <p>Successfully replicated files</p>
+
+            </div>
+
+            <div className="stat-card">
+
+              <div className="stat-top">
+                <div className="stat-icon orange">
+                  <Activity size={21} />
+                </div>
+                <span>Pending</span>
+              </div>
+
+              <h2>{pendingFiles}</h2>
+
+              <p>
+                {failedFiles} failed replication(s)
+              </p>
+
+            </div>
+
+          </section>
+
+          {/* UPLOAD */}
+
+          <section className="upload-section" id="upload">
+
+            <div className="section-title">
+              <div>
+                <h2>Upload New File</h2>
+                <p>Securely store your files in Amazon S3.</p>
+              </div>
+
+              <span className="secure-tag">
+                <ShieldCheck size={15} />
+                Secure Upload
+              </span>
+
+            </div>
+
+            <div
+              className={`upload-card ${dragging ? "drag-active" : ""}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={handleDrop}
+            >
+
+              <div className="upload-icon">
+                <Upload size={29} />
+              </div>
+
+              <h3>
+                {dragging
+                  ? "Drop your file here"
+                  : "Drag and drop your files"}
+              </h3>
+
+              <p>
+                or browse files from your computer
+              </p>
+
+              <input
+                ref={fileInputRef}
+                id="fileInput"
+                type="file"
+                onChange={(e) =>
+                  selectFile(e.target.files[0] || null)
+                }
+              />
+
+              {selectedFile && (
+
+                <div className="selected-file">
+
+                  <FileText size={19} />
+
+                  <div>
+                    <strong>{selectedFile.name}</strong>
+                    <span>{formatSize(selectedFile.size)}</span>
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setSelectedFile(null);
+                      if (fileInputRef.current) {
+                        fileInputRef.current.value = "";
+                      }
+                    }}
+                    aria-label="Remove selected file"
+                  >
+                    <X size={17} />
+                  </button>
+
+                </div>
+
+              )}
+
+              <button
+                className="upload-button"
+                onClick={handleUpload}
+                disabled={uploading || !selectedFile}
+              >
+
+                {uploading ? (
+                  <>
+                    <RefreshCw size={17} className="spin" />
+                    Uploading...
+                  </>
+                ) : (
+                  <>
+                    <Upload size={17} />
+                    Upload to Cloud
+                  </>
+                )}
+
+              </button>
+
+              <div className="upload-note">
+                <ShieldCheck size={14} />
+                Files are uploaded to your Mumbai S3 bucket.
+              </div>
+
+            </div>
+
+          </section>
+
+          {/* MESSAGE */}
+
+          {message && (
+
+            <div className="message">
+              <span>{message}</span>
+
+              <button onClick={() => setMessage("")}>
+                <X size={17} />
+              </button>
             </div>
 
           )}
 
-        </section>
+          {/* FILES */}
 
-        <footer>
-          Powered by Amazon S3 Cross-Region Replication
-        </footer>
+          <section className="files-section" id="files">
+
+            <div className="section-title files-heading">
+
+              <div>
+                <h2>Your Stored Files</h2>
+                <p>
+                  Monitor your files and replication progress.
+                </p>
+              </div>
+
+              <div className="file-count">
+                {files.length} FILES
+              </div>
+
+            </div>
+
+            {/* SEARCH */}
+
+            <div className="search-box">
+
+              <Search size={18} />
+
+              <input
+                type="text"
+                placeholder="Search your files..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+
+            </div>
+
+            {loading ? (
+
+              <div className="empty">
+                <RefreshCw className="spin" size={30} />
+                <p>Loading your cloud files...</p>
+              </div>
+
+            ) : filteredFiles.length === 0 ? (
+
+              <div className="empty">
+                <FolderOpen size={40} />
+
+                <h3>No files found</h3>
+
+                <p>
+                  {search
+                    ? "Try another search term."
+                    : "Upload your first file to get started."}
+                </p>
+              </div>
+
+            ) : (
+
+              <div className="table-wrapper">
+
+                <table>
+
+                  <thead>
+                    <tr>
+                      <th>FILE NAME</th>
+                      <th>FILE SIZE</th>
+                      <th>REPLICATION STATUS</th>
+                      <th>ACTION</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+
+                    {filteredFiles.map((file) => (
+
+                      <tr key={file.key}>
+
+                        <td>
+                          <div className="file-name">
+                            <div className="file-icon">
+                              <FileText size={19} />
+                            </div>
+
+                            <span>{file.key}</span>
+                          </div>
+                        </td>
+
+                        <td>
+                          {formatSize(file.size)}
+                        </td>
+
+                        <td>
+                          {getStatus(file.replicationStatus)}
+                        </td>
+
+                        <td>
+                          <button
+                            className="view-button"
+                            onClick={() => handleView(file.key)}
+                          >
+                            <Eye size={16} />
+                            View
+                          </button>
+                        </td>
+
+                      </tr>
+
+                    ))}
+
+                  </tbody>
+
+                </table>
+
+              </div>
+
+            )}
+
+          </section>
+
+          {/* FOOTER */}
+
+          <footer className="footer">
+
+            <div>
+              <Cloud size={17} />
+              <span>CloudVault</span>
+            </div>
+
+            <p>
+              Powered by Amazon S3 Cross-Region Replication
+            </p>
+
+            <span className="footer-status">
+              <span className="online-dot"></span>
+              Cloud Infrastructure
+            </span>
+
+          </footer>
+
+        </div>
 
       </main>
+
     </div>
   );
 }
